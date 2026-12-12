@@ -2182,18 +2182,89 @@ async function sync(){await fresh();me=myUid();
  if(blocked[me]){shut();leave();toast('You are blocked from community')}
  if(V){if(muted[me])mic(false);const id=V.id;if(id.startsWith('r_')&&(!meta[id]||!(meta[id].open||meta[id].members?.[me]||owner)))leave()}}
 
+/* ===== Mentions / tag notifications ===== */
+const SEEN_K='vcrp_ping_t',READ_K='vcrp_ping_read';
+const lsn=k=>{try{return +localStorage.getItem(k)||0}catch(e){return 0}},lss=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let pings={},pingB=null;
+const unread=()=>Object.values(pings).filter(x=>x&&x.t>lsn(READ_K)).length;
+const canSee=(room,u)=>{if(room=='global')return true;if(room=='staff')return !!people[u]?.role;if(room.startsWith('dm_'))return room.slice(3).split('_').includes(u);const m=meta[room];return !m||m.open||!!m.members?.[u]};
+async function notify(r,id,msg){try{const t=msg.text||'',names=new Map();Object.entries(people).forEach(([u,x])=>{if(x&&x.name)names.set(String(x.name).toLowerCase(),u)});
+ const to=new Set();(t.match(/@[A-Za-z0-9_]+/g)||[]).forEach(w=>{const k=w.slice(1).toLowerCase();if(k=='everyone'){if(staff())Object.keys(people).forEach(u=>to.add(u))}else if(names.has(k))to.add(names.get(k))});
+ const tagged=new Set(to);if(msg.rp&&msg.rp.uid)to.add(msg.rp.uid);to.delete(me);
+ const rn=r.startsWith('dm_')?'Private chat':title(r);
+ await Promise.all([...to].filter(u=>canSee(r,u)&&!blocked[u]).slice(0,80).map(u=>C_('notif/'+u+'/'+id,'PUT',{fid:me,from:msg.name,room:r,rn,text:(t||'📷 Image').slice(0,120),t:msg.t,k:tagged.has(u)?'tag':'reply'}).catch(()=>{})))}catch(e){}}
+function pingBanner(list){const x=list[list.length-1][1],one=list.length==1;const b=pingB||(pingB=el('div','','',document.body));b.id='vping';b.textContent='';
+ el('span','pi','🔔',b);const w=el('div','pt','',b);el('b','',one?(x.k=='reply'?x.from+' replied to you':x.from+' tagged you'):list.length+' new mentions',w);el('span','',one?x.rn+' · '+x.text:'Latest from '+x.from+' in '+x.rn,w);
+ b.onclick=()=>{b.style.display='none';openRoom(x.room)};b.style.display='flex';clearTimeout(b.x);b.x=setTimeout(()=>b.style.display='none',7000);try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}}
+async function openRoom(r){if(R.style.display!='flex')await open();if(blocked[me]||R.style.display!='flex')return;show('chat',r)}
+async function pollPings(){try{if(!(ready()&&D.me&&D.me!='guest'&&(D.rt||token)))return;const u=myUid();if(!u)return;pings=(await C_('notif/'+u))||{};
+ const last=lsn(SEEN_K),fr=Object.entries(pings).filter(([,x])=>x&&x.t>last).sort((a,b)=>a[1].t-b[1].t);if(!fr.length)return;lss(SEEN_K,fr[fr.length-1][1].t);
+ const live=R.style.display=='flex'&&view&&view.p=='chat';if(live&&fr.every(([,x])=>x.room==view.r))return;
+ if(view&&view.p=='home')show('home');pingBanner(fr)}catch(e){}}
+async function mentions(){const rd=lsn(READ_K);lss(READ_K,Date.now());body.textContent='Loading…';try{pings=(await C_('notif/'+myUid()))||{}}catch(e){}if(!view||view.p!='mentions')return;body.textContent='';
+ const list=Object.entries(pings).filter(([,x])=>x).sort((a,b)=>b[1].t-a[1].t).slice(0,40);
+ if(!list.length){const e_=el('div','cempty','',body);el('b','','🔔',e_);el('div','','Abhi koi mention nahi',e_);el('small','','Jab koi aapko @tag karega ya reply dega, yahan dikhega.',e_);return}
+ list.forEach(([id,x])=>{const d=el('div','mc'+(x.t>rd?' new':''),'',body);el('span','mav',String(x.from||'?').slice(0,2).toUpperCase(),d);const w=el('div','mw','',d);
+  el('b','',x.k=='reply'?x.from+' replied to you':x.from+' tagged you',w);el('small','',x.rn+' · '+new Date(x.t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),w);el('div','mt',x.text||'',w);d.onclick=()=>show('chat',x.room)});
+ btn('Clear all',body,()=>run(async()=>{await C_('notif/'+myUid(),'DELETE');pings={};show('mentions')}),'cclr')}
+setTimeout(pollPings,4000);setInterval(pollPings,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(pollPings,1200)});
+(()=>{const st=document.createElement('style');st.textContent=`
+#cm{background:radial-gradient(120% 50% at 50% -6%,#2b0705 0,#0A0A0B 55%)!important}
+#cm .hd{background:linear-gradient(180deg,rgba(225,6,0,.10),transparent);border-bottom:1px solid #2a1214!important;padding:16px 14px!important}
+#cm .hd b{font:700 20px Rajdhani,sans-serif!important;letter-spacing:1px;text-transform:uppercase}
+#cm .hd button:first-child{width:42px;height:42px;border-radius:13px;background:#17171a;border:1px solid #2b2b31;box-shadow:0 4px 14px #0008}
+#cm .bd{padding:14px!important}
+#cm .chero{position:relative;overflow:hidden;border-radius:22px;padding:22px 20px;margin-bottom:14px;background:linear-gradient(135deg,#34090a 0,#170a0a 58%,#0f0f11 100%);border:1px solid #521210;box-shadow:0 14px 34px rgba(225,6,0,.16),inset 0 1px 0 rgba(255,255,255,.07)}
+#cm .chero::after{content:'';position:absolute;right:-50px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(225,6,0,.42),transparent 70%)}
+#cm .chero .hl{font:700 11px Rajdhani,sans-serif;letter-spacing:3px;color:#FF6B63}
+#cm .chero .ht{font:700 34px Rajdhani,sans-serif;letter-spacing:1px;margin:2px 0 10px;background:linear-gradient(90deg,#fff,#ffb4ae);-webkit-background-clip:text;background-clip:text;color:transparent}
+#cm .chero .hs{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:#D8D8DE;background:rgba(0,0,0,.35);border:1px solid #ffffff14;border-radius:20px;padding:6px 12px;position:relative;z-index:1}
+#cm .chero .dot{width:8px;height:8px;border-radius:50%;background:#23A55A;box-shadow:0 0 10px #23A55A}
+#cm .ct{display:flex;align-items:center;gap:14px;padding:15px 16px;margin-bottom:11px;border-radius:18px;background:linear-gradient(160deg,#19191c,#0f0f11);border:1px solid #2b2b31;box-shadow:0 8px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.04);transition:transform .12s}
+#cm .ct:active{transform:scale(.98);background:#1d1012}
+#cm .ct .ci{width:48px;height:48px;border-radius:15px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#FF4A3F;background:rgba(225,6,0,.12);border:1px solid rgba(225,6,0,.3);box-shadow:0 0 18px rgba(225,6,0,.18)}
+#cm .ct .ci svg{width:24px;height:24px}
+#cm .ct .cw{flex:1;min-width:0}#cm .ct .cw b{font:700 18px Rajdhani,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#fff}#cm .ct .cw small{margin-top:1px;font-size:12.5px}
+#cm .ct .cc{font-style:normal;color:#6c6c75;font-size:26px;line-height:1}
+#cm .ct .cb{font-style:normal;min-width:26px;height:26px;border-radius:13px;background:linear-gradient(180deg,#ff2a1f,#c20500);color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;padding:0 7px;box-shadow:0 0 14px rgba(225,6,0,.6)}
+#cm .ct.hot{border-color:#6b140f;background:linear-gradient(160deg,#2a0b0a,#120909)}
+#cm .it{background:linear-gradient(160deg,#19191c,#0f0f11)!important;border:1px solid #2b2b31!important;border-radius:16px!important;padding:14px 15px!important;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+#cm .it:active{background:#1d1012!important}
+#cm h4{display:flex;align-items:center;gap:8px;font:700 12px Rajdhani,sans-serif;letter-spacing:2.6px!important;color:#8A8A93!important;margin:18px 0 10px!important}
+#cm h4::before{content:'';width:3px;height:13px;border-radius:2px;background:#E10600;box-shadow:0 0 9px #E10600}
+#cm button{border:1px solid #2b2b31;background:#1b1b1f}#cm button.red{background:linear-gradient(180deg,#ff2a1f,#c20500);border-color:#ff4a3f;box-shadow:0 0 14px rgba(225,6,0,.35)}
+#cm .ft{background:#0d0d0f;border-top:1px solid #26262A}#cm .ft input{border-radius:14px!important;background:#151518!important}
+#cm .mc{display:flex;gap:12px;padding:13px 14px;margin-bottom:10px;border-radius:16px;background:linear-gradient(160deg,#19191c,#0f0f11);border:1px solid #2b2b31}
+#cm .mc.new{border-color:#6b140f;background:linear-gradient(160deg,#2a0b0a,#120909);box-shadow:inset 3px 0 0 #E10600}
+#cm .mc .mav{width:40px;height:40px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#E10600;font:700 14px Rajdhani,sans-serif}
+#cm .mc .mw{flex:1;min-width:0}#cm .mc .mw b{font-size:14px}#cm .mc .mt{margin-top:4px;color:#D4D4D8;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#cm .cempty{text-align:center;padding:50px 20px;color:#B5B5BD}#cm .cempty b{display:block;font-size:42px;margin-bottom:8px}#cm .cempty small{margin-top:6px}
+#cm .cclr{width:100%;margin-top:6px}
+#vping{position:fixed;left:12px;right:12px;top:14px;z-index:120;max-width:456px;margin:auto;display:none;align-items:center;gap:12px;padding:13px 15px;border-radius:18px;background:linear-gradient(135deg,#3a0b09,#150a0a);border:1px solid #7a1812;box-shadow:0 14px 40px rgba(0,0,0,.7),0 0 24px rgba(225,6,0,.3);color:#fff;font:13px Inter,sans-serif;animation:vpIn .25s ease}
+#vping .pi{width:38px;height:38px;border-radius:12px;background:#E10600;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;box-shadow:0 0 16px rgba(225,6,0,.6)}
+#vping .pt{min-width:0}#vping b{display:block;font:700 15px Rajdhani,sans-serif;letter-spacing:.5px}#vping .pt span{display:block;color:#D4D4D8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes vpIn{from{transform:translateY(-20px);opacity:0}to{transform:none;opacity:1}}`;document.head.appendChild(st)})();
+
 async function open(){if(D.me=='guest')return guestWall();if(!ready()||!D.me||!(D.rt||token))return toast('Please log in again');
  R.style.display='flex';view={p:'home'};head.textContent='';body.textContent='Loading…';foot.style.display='none';
  try{await sync();if(!blocked[me])show('home')}catch(e){body.textContent=dbWhy(e)}}
 function shut(){R.style.display='none';view=null;clearInterval(timer)}
 function show(p,r){view={p,r};last='';clearReply();hideSug();inp=null;clearInterval(timer);head.textContent='';body.textContent='';foot.textContent='';foot.style.display='none';
- btn('←',head,back_);el('b','',p=='chat'?title(r):{home:'VCRP Community',text:'Text Chat',voice:'Voice Rooms',people:'Online Members',reports:'Reports',members:'Members'}[p],head);
- ({home,text,voice,people:members,reports,members:roomMembers,chat})[p](r);paintVoice()}
+ btn('←',head,back_);el('b','',p=='chat'?title(r):{home:'VCRP Community',text:'Text Chat',voice:'Voice Rooms',people:'Online Members',reports:'Reports',members:'Members',mentions:'Mentions'}[p],head);
+ ({home,text,voice,people:members,reports,members:roomMembers,chat,mentions})[p](r);paintVoice()}
 function back_(){if(!view||view.p=='home')return shut();if(view.p=='members')return show('chat',view.r);if(view.p=='chat')return show('text');show('home')}
 
-function home(){item('💬 TEXT CHAT','Chat with members',body,()=>show('text'));item('🎙️ VOICE CHAT','Talk with members',body,()=>show('voice'));
- item('🟢 Online Members',Object.keys(people).filter(online).length+' online',body,()=>show('people'));
- if(owner)item('🚩 Reports','Review reported messages',body,()=>show('reports'))}
+const CI={chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M7 10h10M7 13.2h6"/></svg>',
+mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3M8.5 21.5h7"/></svg>',
+users:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 3-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2 .7 3.5 2.6 3.5 5.6"/></svg>',
+bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>'};
+const tile=(ic,t,sub,fn,badge,cls)=>{const d=el('div','ct'+(cls?' '+cls:''),'',body);const i=el('span','ci','',d);i.innerHTML=ic;const w=el('div','cw','',d);el('b','',t,w);el('small','',sub,w);if(badge)el('em','cb',badge>9?'9+':String(badge),d);else el('i','cc','›',d);d.onclick=fn;return d};
+function home(){const on=Object.keys(people).filter(online).length,un=unread();
+ const h=el('div','chero','',body);el('div','hl','VANTAGE CITY ROLEPLAY',h);el('div','ht','Community',h);const st_=el('div','hs','',h);el('span','dot','',st_);st_.append(document.createTextNode(on+' online now'));
+ tile(CI.chat,'Text Chat','Global, staff & private chats',()=>show('text'));
+ tile(CI.mic,'Voice Chat','Talk live with members',()=>show('voice'));
+ tile(CI.users,'Online Members',on+' online · see everyone',()=>show('people'));
+ tile(CI.bell,'Mentions',un?un+' new tag'+(un>1?'s':''):'Tags & replies for you',()=>show('mentions'),un,un?'hot':'')}
 const mine=type=>Object.entries(meta).filter(([,m])=>m&&m.type==type&&(m.open||m.members?.[me]||owner));
 function roomRow(id,m,fn){const d=item((m.open?'# ':'🔒 ')+m.name,m.open?'Public':Object.keys(m.members||{}).length+' members',body,fn);
  if(owner||m.by==me)btn('🗑',d,()=>sheet('Delete '+m.name+'?',[],[],()=>run(async()=>{if(owner){await C_('msg/'+id,'DELETE');await C_('img/'+id,'DELETE');await C_('voice/'+id,'DELETE')}await C_('rooms/'+id,'DELETE');delete meta[id];show(view.p)}),'Delete'))}
@@ -2241,7 +2312,7 @@ function chat(r){if(r.startsWith('r_')){btn('👥',head,()=>show('members',r))}
  foot.style.display='flex';const file=el('input','','',foot);file.type='file';file.accept='image/*';file.style.display='none';
  btn('📷',foot,()=>file.click());const i=el('input','','',foot);inp=i;i.placeholder='Write a message... (@ to tag)';i.maxLength=500;i.oninput=suggest;i.onclick=suggest;i.onblur=()=>setTimeout(hideSug,150);
  let busy=false;const send=async(t,img)=>{if(muted[me])return toast('You are muted');if(busy)return;busy=true;const id=rnd();
-  await run(async()=>{if(img)await C_('img/'+r+'/'+id,'PUT',{uid:me,d:img});const msg={uid:me,name:name()||'Player',text:t,img:!!img,t:Date.now(),role:myRole(),vip:myVipPlan()};if(rp)msg.rp=rp;await C_('msg/'+r+'/'+id,'PUT',msg);clearReply();hideSug();if(!img)i.value='';await load(r)});busy=false};
+  await run(async()=>{if(img)await C_('img/'+r+'/'+id,'PUT',{uid:me,d:img});const msg={uid:me,name:name()||'Player',text:t,img:!!img,t:Date.now(),role:myRole(),vip:myVipPlan()};if(rp)msg.rp=rp;await C_('msg/'+r+'/'+id,'PUT',msg);notify(r,id,msg);clearReply();hideSug();if(!img)i.value='';await load(r)});busy=false};
  const go_=()=>{const t=i.value.trim();if(t)send(t)};i.onkeydown=e=>{if(e.key=='Enter'){const f=sug.style.display=='flex'&&sug.querySelector('div');if(f){e.preventDefault();return f.click()}go_()}if(e.key=='Escape'){hideSug();clearReply()}};btn('➤',foot,go_,'red');
  file.onchange=()=>{const f=file.files[0];if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);const d=c.toDataURL('image/jpeg',.6);d.length>400000?toast('Image too large'):send('',d);file.value=''};im.src=URL.createObjectURL(f)};
  const tick=()=>load(r).catch(e=>{if(!last)body.textContent=dbWhy(e)});tick();timer=setInterval(tick,3000)}
@@ -2259,7 +2330,6 @@ async function load(r){const a=await fresh(),res=await fetch(FB.dbUrl+'/chat/msg
    if(m.uid!=me)act('@  Mention '+m.name,b_,()=>{close_();mention(m.name)});
    if(m.text)act('📋  Copy text',b_,()=>{close_();try{navigator.clipboard.writeText(m.text).then(()=>toast('Copied'),()=>toast('Copy nahi hua'))}catch(e){toast('Copy nahi hua')}});
    if(m.uid==me||owner)act('🗑  Delete message',b_,()=>{close_();sheet('Delete message?',[],[],()=>run(async()=>{await C_('msg/'+r+'/'+id,'DELETE');if(m.img)await C_('img/'+r+'/'+id,'DELETE');await load(r)}),'Delete')});
-   if(m.uid!=me)act('🚩  Report',b_,()=>{close_();sheet('Report message?',[m.name+': '+m.text],[],()=>run(async()=>{await C_('reports/'+rnd(),'PUT',{room:r,mid:id,uid:m.uid,name:m.name,text:m.text||'[image]',by:name()||'Player'});toast('Reported')}),'Report')});
    act('Close',b_,close_)}});
  if(!Object.keys(j).length)el('small','','No messages yet',body);if(bottom)body.scrollTop=body.scrollHeight}
 
