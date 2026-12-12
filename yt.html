@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VCRP YT</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head><body><div id="p"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+/* VCRP YouTube player bridge: app se postMessage leta hai, state wapas bhejta hai */
+var pl,ready=false,pend=null,P=window.parent;
+function send(m){try{P.postMessage(m,'*')}catch(e){}}
+function run(m){if(m.cmd=='load')pl.loadVideoById(m.id);else if(m.cmd=='play')pl.playVideo();else if(m.cmd=='pause')pl.pauseVideo();else if(m.cmd=='seek')pl.seekTo(m.t,true)}
+function onYouTubeIframeAPIReady(){
+ pl=new YT.Player('p',{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,modestbranding:1,controls:1,origin:location.origin},
+  events:{onReady:function(){ready=true;send({ev:'ready'});if(pend){run(pend);pend=null}},
+   onStateChange:function(e){var t='';try{t=pl.getVideoData().title}catch(x){}send({ev:'state',s:e.data,title:t})},
+   onError:function(e){send({ev:'error',c:e.data})}}});
+ setInterval(function(){try{var s=pl.getPlayerState();if(s==1||s==2||s==3)send({ev:'time',cur:pl.getCurrentTime(),dur:pl.getDuration()})}catch(e){}},500)}
+addEventListener('message',function(e){if(e.source!==P)return;var m=e.data||{};if(!m.cmd)return;if(ready)run(m);else pend=m});
+</script></body></html>
