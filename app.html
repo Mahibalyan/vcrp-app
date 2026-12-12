@@ -299,7 +299,7 @@ function panel(){const f=q('#app .body');const st=window._pScroll||0;if(!f._ps){
  const check=(label,on,k)=>{const l=add('label','lb','');const c=el('input','',"",l);c.type='checkbox';c.checked=!!on;c.dataset.c=k;l.append(' '+label)};
  add('div','m',ready()?'Live: changes reach every user':'Online database not connected: changes stay on this phone');
  {const d=add('div','btn','👑 Staff Management');d.style.cssText='background:#E10600;color:#fff;text-align:center;border-radius:11px;padding:13px;margin-bottom:10px';d.onclick=()=>go('StaffMgmt')}const getOrgs=orgPanel(add);{const sb=add('div','btn','Save organisations');sb.onclick=()=>push({...C,orgs:getOrgs()})}field('New announcement','newAnn',1);anns().forEach((t,i)=>{const d=add('div','nc',t);el('div','btn','Delete announcement',d).onclick=()=>push({...C,banner:'',anns:anns().filter((x,n)=>n!=i)})});[['news','Add news (Enter = new line, **text** = bold)','newNews'],['events','Add event (name | date)','newEvents']].forEach(([k,label,nk])=>{field(label,nk,k=='news');lines(k).forEach((t,i)=>{const d=add('div','nc',t);el('div','btn','Delete',d).onclick=()=>push({...C,[k]:lines(k).filter((x,n)=>n!=i).join('\n')})})});check('Maintenance mode',C.maint,'maint');field('Maintenance message','maintMsg');
- field('Discord invite link','discord');field('Launcher APK link','apk');add('div','lb','📲 APP UPDATE (users ko update popup)');field('Latest app version (e.g. 1.0.1)','appVer');field('New app APK download link','appApk');field('What\'s new (update notes)','appNotes',1);check('Force update (bina update app use nahi hoga)',C.appForce,'appForce');field('Gold price','gold');field('Premium price','premium');vxOffersUI(add);field('EmailJS Service ID (auto email, optional)','ejsService');field('EmailJS Template ID','ejsTemplate');field('EmailJS Public Key','ejsKey');
+ field('Discord invite link','discord');field('Launcher APK link','apk');add('div','lb','📲 APP UPDATE (users ko update popup)');field('Latest app version (e.g. 1.0.1)','appVer');field('New app APK download link','appApk');field('YouTube API key (Music > Sab Songs)','ytKey');field('What\'s new (update notes)','appNotes',1);check('Force update (bina update app use nahi hoga)',C.appForce,'appForce');field('Gold price','gold');field('Premium price','premium');vxOffersUI(add);field('EmailJS Service ID (auto email, optional)','ejsService');field('EmailJS Template ID','ejsTemplate');field('EmailJS Public Key','ejsKey');
  field('Change any text (one per line: old = new)','texts',1);
  add('div','lb','Turn off screens');PAGES.forEach(p=>check(p,(C.off||[]).includes(p),p));
  const b=add('div','btn','Publish changes');b.onclick=()=>{const n={...C,off:[]};qa('[data-k]',f).forEach(i=>n[i.dataset.k]=i.value.trim());qa('[data-c]',f).forEach(c=>{if(c.dataset.c=='maint')n.maint=c.checked;else if(c.dataset.c=='appForce')n.appForce=c.checked;else if(c.checked)n.off.push(c.dataset.c)});if(n.newAnn){n.anns=[n.newAnn,...anns()]}else n.anns=anns();delete n.newAnn;[['news','newNews'],['events','newEvents']].forEach(([k,nk])=>{if(n[nk])n[k]=[k=='news'?n[nk].replace(/\s*\r?\n\s*/g,'\\n'):n[nk],...lines(k)].join('\n');delete n[nk]});delete n.banner;n.orgs=getOrgs();push(n)}}
@@ -2464,10 +2464,14 @@ const back1=androidBack;androidBack=()=>{if(box.style.display=='flex'&&q('#sheet
 #mu #muctl #muplay{background:#E9C766;color:#141006;font-size:18px;flex:1.4}
 #mu button:disabled{opacity:.35}
 body.mu-open #bgmBtn{display:none!important}
+#muyt{display:none;margin:0 10px 8px;height:200px;border-radius:14px;overflow:hidden;border:1px solid #6B5A24;background:#000;flex-shrink:0}
+#mu.yt #muyt{display:block}
+#muytf{width:100%;height:100%;border:0}
 </style>
 <div id="mu">
 <header><button id="mux" aria-label="Back">‹</button><b>👑 VCRP Music</b><span>VIP</span></header>
-<nav id="mutabs"><button data-l="" class="on">Songs</button><button data-l="hindi">📻 Hindi</button><button data-l="punjabi">📻 Punjabi</button></nav>
+<nav id="mutabs"><button data-l="" class="on">Songs</button><button data-l="hindi">📻 Hindi</button><button data-l="punjabi">📻 Punjabi</button><button data-l="yt">🎵 All</button></nav>
+<div id="muyt"><iframe id="muytf" title="YouTube player" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
 <form id="muf"><input type="search" id="muq" placeholder="Gaana ya artist search karo"><button>Search</button></form>
 <div id="mulist"></div>
 <div id="muplayer">
@@ -2483,6 +2487,33 @@ const KEY=''; // <-- Audius API Key yahan (Bearer Token / Secret mat daalna)
 const API='https://api.audius.co/v1/tracks/';
 const url=(path,p={})=>API+path+'?'+new URLSearchParams({...p,app_name:'VCRP',...(KEY?{api_key:KEY}:{})});
 const box=q('#mu'),list=q('#mulist'),now=q('#munow'),playBtn=q('#muplay'),seek=q('#museek'),au=new Audio();
+/* ===== Sab Songs (YouTube) ===== */
+const YTKEY=''; // <-- YouTube Data API key yahan, ya Owner Panel > YouTube API key me daalo
+const YTPAGE='https://mahibalyan.github.io/vcrp-app/yt.html';
+const ytKey=()=>{try{return (C&&C.ytKey)||YTKEY}catch(e){return YTKEY}};
+const ifr=q('#muytf');let ytReady=false,ytCur=0,ytDur=0,ytState=-1,ytPend=null;
+const ytOrigin=new URL(YTPAGE).origin;
+const ytSend=m=>{if(!ifr.src)ifr.src=YTPAGE;if(ytReady&&ifr.contentWindow)ifr.contentWindow.postMessage(m,ytOrigin);else ytPend=m};
+const isYT=()=>idx>=0&&!!queue[idx]?.yt;
+const ytPlaying=()=>ytState==1||ytState==3;
+const dec=h=>{const t=document.createElement('textarea');t.innerHTML=h;return t.value};
+async function ytFetch(u){const r=await fetch(u);if(!r.ok){let m='';try{m=(await r.json()).error?.errors?.[0]?.reason||''}catch(e){}throw Error(m||r.status)}return r.json()}
+async function ytSearch(term){const k=ytKey();if(!k)throw Error('nokey');const ck='vcrp_yt_'+(term||'_top').toLowerCase();
+ try{const c=JSON.parse(localStorage.getItem(ck)||'null');if(c&&Date.now()-c.t<6*3600e3)return c.d}catch(e){}
+ const base='https://www.googleapis.com/youtube/v3/';
+ const j=term?await ytFetch(base+'search?'+new URLSearchParams({part:'snippet',type:'video',videoCategoryId:'10',videoEmbeddable:'true',maxResults:'25',regionCode:'IN',q:term,key:k}))
+  :await ytFetch(base+'videos?'+new URLSearchParams({part:'snippet',chart:'mostPopular',videoCategoryId:'10',regionCode:'IN',maxResults:'25',key:k}));
+ const d=(j.items||[]).map(x=>({id:term?x.id.videoId:x.id,title:dec(x.snippet.title),user:{name:dec(x.snippet.channelTitle)},yt:true})).filter(x=>x.id);
+ try{localStorage.setItem(ck,JSON.stringify({t:Date.now(),d}))}catch(e){}return d}
+window.addEventListener('message',e=>{if(e.source!==ifr.contentWindow||e.origin!==ytOrigin)return;const m=e.data||{};
+ if(m.ev=='ready'){ytReady=true;if(ytPend){const p=ytPend;ytPend=null;ytSend(p)}}
+ else if(m.ev=='state'){ytState=m.s;
+  if(m.s==1){now.textContent=isYT()?title(queue[idx]):now.textContent;playBtn.textContent='⏸';box.classList.add('playing')}
+  else if(m.s==2||m.s==-1||m.s==5){playBtn.textContent='▶';box.classList.remove('playing')}
+  else if(m.s==0){playBtn.textContent='▶';box.classList.remove('playing');play(idx+1)}
+  sync();progress()}
+ else if(m.ev=='time'){ytCur=m.cur||0;ytDur=m.dur||0;if(!allowed()){ytSend({cmd:'pause'});return}progress()}
+ else if(m.ev=='error'){box.classList.remove('playing');now.textContent='Ye gaana embed nahi ho sakta, agla chal raha hai…';setTimeout(()=>{if(isYT())play(idx+1)},1500)}});
 let shown=[],queue=[],idx=-1,loaded=false,req=0,lang='',dragging=false;
 // sirf Owner, Gold VIP aur VCRP Premium
 const allowed=()=>{if(owner)return true;const v=myVip();return !!(v&&(v.plan=='Gold'||v.plan=='Premium')&&v.until>Date.now())};
@@ -2505,7 +2536,8 @@ async function load(term){
   const mine=++req;list.textContent='Loading…';
   try{
     let data;
-    if(lang)data=await radio(term);
+    if(lang=='yt')data=await ytSearch(term);
+    else if(lang)data=await radio(term);
     else{
       const r=await fetch(term?url('search',{query:term}):url('trending'));
       if(!r.ok)throw Error(r.status);
@@ -2515,21 +2547,25 @@ async function load(term){
     shown=data.filter(t=>t.is_streamable!==false);loaded=true;list.textContent=shown.length?'':'Kuch nahi mila, dusra naam try karo';
     shown.forEach((t,i)=>{const b=el('button','',t.title,list);el('small','',t.user?.name||'',b);b.onclick=()=>{queue=shown;play(i)}});
     mark();
-  }catch(e){if(mine==req)list.textContent=(lang?'Radio':'Gaane')+' load nahi hue. Internet check karo, phir Search dabao.'}
+  }catch(e){if(mine!=req)return;const w=String(e&&e.message||e);
+    list.textContent=lang=='yt'?(w=='nokey'?'YouTube API key abhi add nahi hui. Owner Panel > YouTube API key me daalo.':/quota/i.test(w)?'Aaj ki YouTube search limit khatam ho gayi, kal try karo.':/key/i.test(w)?'YouTube API key galat hai.':'Gaane load nahi hue. Internet check karo, phir Search dabao.'):(lang?'Radio':'Gaane')+' load nahi hue. Internet check karo, phir Search dabao.'}
 }
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
-const canSeek=()=>idx>=0&&!queue[idx].src&&isFinite(au.duration)&&au.duration>0;
+const canSeek=()=>isYT()?ytDur>0:(idx>=0&&!queue[idx].src&&isFinite(au.duration)&&au.duration>0);
 function progress(){
-  const ok=canSeek(),live=idx>=0&&!!queue[idx].src;
+  const ok=canSeek(),live=idx>=0&&!!queue[idx].src&&!queue[idx].yt;
   seek.disabled=q('#muback').disabled=q('#mufwd').disabled=!ok;
-  if(!dragging)seek.value=ok?au.currentTime/au.duration*1000:0;
-  q('#mucur').textContent=live?'● LIVE':clock(au.currentTime||0);
-  q('#mudur').textContent=ok?clock(au.duration):'';
+  const yy=isYT(),cu=yy?ytCur:au.currentTime,du=yy?ytDur:au.duration;
+  if(!dragging)seek.value=ok?cu/du*1000:0;
+  q('#mucur').textContent=live?'● LIVE':clock(cu||0);
+  q('#mudur').textContent=ok?clock(du):'';
 }
 function play(i){
   if(!allowed())return locked();
   if(!queue.length)return;
   idx=(i+queue.length)%queue.length;
+  if(queue[idx].yt){au.pause();ytCur=ytDur=0;now.textContent='Buffering… '+title(queue[idx]);mark();progress();ytSend({cmd:'load',id:queue[idx].id});return}
+  if(ytPlaying()||ytReady)ytSend({cmd:'pause'});
   au.src=queue[idx].src||url(queue[idx].id+'/stream');
   now.textContent='Buffering… '+title(queue[idx]);mark();progress();
   au.play().catch(()=>{});
@@ -2540,22 +2576,22 @@ au.ontimeupdate=()=>{if(!allowed())au.pause();progress()};
 au.ondurationchange=progress;
 au.onended=()=>play(idx+1);
 au.onerror=()=>{box.classList.remove('playing');now.textContent='Ye play nahi hua, agla try karo'};
-seek.oninput=()=>{dragging=true;if(canSeek())q('#mucur').textContent=clock(seek.value/1000*au.duration)};
-seek.onchange=()=>{dragging=false;if(canSeek())au.currentTime=seek.value/1000*au.duration};
-const skip=s=>{if(canSeek())au.currentTime=Math.min(au.duration,Math.max(0,au.currentTime+s))};
+seek.oninput=()=>{dragging=true;if(canSeek())q('#mucur').textContent=clock(seek.value/1000*(isYT()?ytDur:au.duration))};
+seek.onchange=()=>{dragging=false;if(!canSeek())return;if(isYT())ytSend({cmd:'seek',t:seek.value/1000*ytDur});else au.currentTime=seek.value/1000*au.duration};
+const skip=s=>{if(!canSeek())return;if(isYT())ytSend({cmd:'seek',t:Math.min(ytDur,Math.max(0,ytCur+s))});else au.currentTime=Math.min(au.duration,Math.max(0,au.currentTime+s))};
 q('#muback').onclick=()=>skip(-10);
 q('#mufwd').onclick=()=>skip(10);
-playBtn.onclick=()=>{if(!allowed())return locked();if(idx<0)return toast('Pehle gaana chuno');au.paused?au.play().catch(()=>{}):au.pause()};
+playBtn.onclick=()=>{if(!allowed())return locked();if(idx<0)return toast('Pehle gaana chuno');if(isYT())return ytSend({cmd:ytPlaying()?'pause':'play'});au.paused?au.play().catch(()=>{}):au.pause()};
 q('#muprev').onclick=()=>play(idx-1);
 q('#munext').onclick=()=>play(idx+1);
 const tabs=[...q('#mutabs').children];
-tabs.forEach(b=>b.onclick=()=>{lang=b.dataset.l;tabs.forEach(x=>x.classList.toggle('on',x==b));q('#muq').value='';q('#muq').placeholder=lang?'Station search karo':'Gaana ya artist search karo';load('')});
+tabs.forEach(b=>b.onclick=()=>{lang=b.dataset.l;tabs.forEach(x=>x.classList.toggle('on',x==b));q('#muq').value='';q('#muq').placeholder=lang=='yt'?'Koi bhi gaana ya artist search karo':lang?'Station search karo':'Gaana ya artist search karo';box.classList.toggle('yt',lang=='yt');if(lang=='yt'){au.pause();if(!ifr.src)ifr.src=YTPAGE}else if(ytReady)ytSend({cmd:'pause'});load('')});
 q('#muf').onsubmit=e=>{e.preventDefault();q('#muq').blur();load(q('#muq').value.trim())};
 // VIP music ke time app ka background music band rahe
-const sync=()=>{const open=box.style.display=='flex';document.body.classList.toggle('mu-open',open);BGM.hold(open||!au.paused)};
+const sync=()=>{const open=box.style.display=='flex';document.body.classList.toggle('mu-open',open);BGM.hold(open||!au.paused||ytPlaying())};
 au.addEventListener('play',sync);au.addEventListener('pause',sync);
 window.openMusic=()=>{if(!allowed())return locked();box.style.display='flex';sync();if(!loaded)load('')};
-const shut=()=>{box.style.display='none';sync()};
+const shut=()=>{box.style.display='none';if(ytReady&&ytPlaying())ytSend({cmd:'pause'});sync()};
 q('#mux').onclick=shut;
 box.addEventListener('click',e=>e.stopPropagation());
 const r2=render;render=()=>{r2();if(!D.me||!allowed()){au.pause();shut()}else if(cur!='Home')shut()};
